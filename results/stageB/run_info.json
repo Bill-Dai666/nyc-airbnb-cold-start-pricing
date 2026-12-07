@@ -1,0 +1,8 @@
+{
+  "stage": "B",
+  "n_train": 42364,
+  "n_test": 1369,
+  "seconds": 583,
+  "data_md5": "65679597f8bf04b38f410197bded5771",
+  "spec_md5": "3393ca6a524f0ae384f96ef27b075623"
+}

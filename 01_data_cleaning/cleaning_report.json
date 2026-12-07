@@ -1,0 +1,279 @@
+{
+  "steps": {
+    "26_3": {
+      "raw": 35979,
+      "priced": 21435,
+      "in_range": 21171,
+      "dedup": 21171,
+      "min_nights_null_dropped": 6,
+      "nights_mismatch_share": 0.0338,
+      "final": 21165,
+      "bedrooms_imputed": 632,
+      "beds_missing": 2123,
+      "long_term_share": 0.773
+    },
+    "26_6": {
+      "raw": 30259,
+      "priced": 21515,
+      "in_range": 21200,
+      "dedup": 21200,
+      "min_nights_null_dropped": 1,
+      "nights_mismatch_share": 0.0352,
+      "final": 21199,
+      "bedrooms_imputed": 7493,
+      "beds_missing": 1677,
+      "long_term_share": 0.769
+    },
+    "26_9": {
+      "raw": 29918,
+      "priced": 19406,
+      "in_range": 19088,
+      "dedup": 19088,
+      "min_nights_null_dropped": 7,
+      "nights_mismatch_share": 0.0355,
+      "final": 19081,
+      "bedrooms_imputed": 28,
+      "beds_missing": 873,
+      "long_term_share": 0.741
+    }
+  },
+  "amenity_columns": 100,
+  "description_with_br_share": 0.431,
+  "non_english_share": 0.0012,
+  "checks": [
+    {
+      "check": "26_3.raw",
+      "got": 35979,
+      "want": 35979,
+      "ok": true
+    },
+    {
+      "check": "26_3.priced",
+      "got": 21435,
+      "want": 21435,
+      "ok": true
+    },
+    {
+      "check": "26_3.in_range",
+      "got": 21171,
+      "want": 21171,
+      "ok": true
+    },
+    {
+      "check": "26_3.dedup",
+      "got": 21171,
+      "want": 21171,
+      "ok": true
+    },
+    {
+      "check": "26_3.min_nights_null_dropped",
+      "got": 6,
+      "want": 6,
+      "ok": true
+    },
+    {
+      "check": "26_3.final",
+      "got": 21165,
+      "want": 21165,
+      "ok": true
+    },
+    {
+      "check": "26_3.bedrooms_imputed",
+      "got": 632,
+      "want": 632,
+      "ok": true
+    },
+    {
+      "check": "26_3.beds_missing",
+      "got": 2123,
+      "want": 2123,
+      "ok": true
+    },
+    {
+      "check": "26_6.raw",
+      "got": 30259,
+      "want": 30259,
+      "ok": true
+    },
+    {
+      "check": "26_6.priced",
+      "got": 21515,
+      "want": 21515,
+      "ok": true
+    },
+    {
+      "check": "26_6.in_range",
+      "got": 21200,
+      "want": 21200,
+      "ok": true
+    },
+    {
+      "check": "26_6.dedup",
+      "got": 21200,
+      "want": 21200,
+      "ok": true
+    },
+    {
+      "check": "26_6.min_nights_null_dropped",
+      "got": 1,
+      "want": 1,
+      "ok": true
+    },
+    {
+      "check": "26_6.final",
+      "got": 21199,
+      "want": 21199,
+      "ok": true
+    },
+    {
+      "check": "26_6.bedrooms_imputed",
+      "got": 7493,
+      "want": 7493,
+      "ok": true
+    },
+    {
+      "check": "26_6.beds_missing",
+      "got": 1677,
+      "want": 1677,
+      "ok": true
+    },
+    {
+      "check": "26_9.raw",
+      "got": 29918,
+      "want": 29918,
+      "ok": true
+    },
+    {
+      "check": "26_9.priced",
+      "got": 19406,
+      "want": 19406,
+      "ok": true
+    },
+    {
+      "check": "26_9.in_range",
+      "got": 19088,
+      "want": 19088,
+      "ok": true
+    },
+    {
+      "check": "26_9.dedup",
+      "got": 19088,
+      "want": 19088,
+      "ok": true
+    },
+    {
+      "check": "26_9.min_nights_null_dropped",
+      "got": 7,
+      "want": 7,
+      "ok": true
+    },
+    {
+      "check": "26_9.final",
+      "got": 19081,
+      "want": 19081,
+      "ok": true
+    },
+    {
+      "check": "26_9.bedrooms_imputed",
+      "got": 28,
+      "want": 28,
+      "ok": true
+    },
+    {
+      "check": "26_9.beds_missing",
+      "got": 873,
+      "want": 873,
+      "ok": true
+    },
+    {
+      "check": "total_rows",
+      "got": 61445,
+      "want": 61445,
+      "ok": true
+    },
+    {
+      "check": "dup_keys",
+      "got": 0,
+      "want": 0,
+      "ok": true
+    },
+    {
+      "check": "bedrooms_f_nan",
+      "got": 0,
+      "want": 0,
+      "ok": true
+    },
+    {
+      "check": "split_A_train",
+      "got": 21165,
+      "want": 21165,
+      "ok": true
+    },
+    {
+      "check": "split_A_valid",
+      "got": 2369,
+      "want": 2369,
+      "ok": true
+    },
+    {
+      "check": "split_A_valid_long",
+      "got": 1854,
+      "want": 1854,
+      "ok": true
+    },
+    {
+      "check": "split_B_train",
+      "got": 42364,
+      "want": 42364,
+      "ok": true
+    },
+    {
+      "check": "split_B_test",
+      "got": 1369,
+      "want": 1369,
+      "ok": true
+    },
+    {
+      "check": "split_B_test_long",
+      "got": 1026,
+      "want": 1026,
+      "ok": true
+    },
+    {
+      "check": "split_A_unused",
+      "got": 37911,
+      "want": 37911,
+      "ok": true
+    },
+    {
+      "check": "split_B_unused",
+      "got": 17712,
+      "want": 17712,
+      "ok": true
+    },
+    {
+      "check": "A_overlap",
+      "got": 0,
+      "want": 0,
+      "ok": true
+    },
+    {
+      "check": "B_overlap",
+      "got": 0,
+      "want": 0,
+      "ok": true
+    }
+  ],
+  "info": {
+    "bath_num_nan": 257,
+    "bath_shared_share": 0.254,
+    "host_seen_valid": 0.567,
+    "host_seen_test": 0.586,
+    "test_room_types": {
+      "Private room": 688,
+      "Entire home/apt": 636,
+      "Hotel room": 35,
+      "Shared room": 10
+    }
+  }
+}

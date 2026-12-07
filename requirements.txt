@@ -1,0 +1,9 @@
+# Environment used for all reported numbers (fold assignment depends on the scikit-learn version)
+scikit-learn==1.6.1
+lightgbm==4.6.0
+numpy==2.2.6
+pandas==2.2.3
+scipy==1.15.3
+matplotlib
+langdetect        # only for 01_data_cleaning/clean.py
+threadpoolctl

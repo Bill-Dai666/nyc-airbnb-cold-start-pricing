@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.venv/
+venv/
+# raw snapshots (large, download separately)
+raw/
+26_*_1.csv
+# pipeline caches (recomputed on run)
+results/stage*/cache/
+*.pkl

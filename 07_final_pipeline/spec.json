@@ -1,0 +1,55 @@
+{
+  "base_models": {
+    "lgb": {
+      "features_file": "lightgbm_features.json",
+      "params_file": "lightgbm_best_params.json",
+      "source": "team tuned LightGBM (full model)"
+    },
+    "rf": {
+      "features": "119 structured inputs, E_text/rf_experiment.fit_predict(mode='structured')",
+      "params": {
+        "max_depth": null,
+        "max_features": 0.3,
+        "min_samples_leaf": 2,
+        "n_estimators": 100,
+        "random_state": 42
+      },
+      "source": "team tuned RF (RF report)"
+    }
+  },
+  "baseline": "hier_median_by_tier, 5 levels (neighbourhood+room+bedrooms -> borough+room+bedrooms -> borough+room -> room -> all), tier added at each level, min 10 rows; verified to reproduce published June numbers",
+  "candidates": {
+    "Avg+text": "0.5*(rf+corr_rf) + 0.5*(lgb+corr_lgb)  (log scale, equal weights, Ridge excluded)",
+    "RF+text": "rf + correction_rf"
+  },
+  "decision_rule": "Primary: combined log RMSE on September. If the paired 95% CI of the difference includes 0, report 'no significant difference' and do not pick a winner on point estimate alone. Nothing is tuned after September is scored.",
+  "environment": {
+    "lightgbm": "4.6.0",
+    "numpy": "2.2.6",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.1",
+    "scipy": "1.15.3"
+  },
+  "folds": "5 host-grouped folds from make_folds (balanced greedy, seed 42); Stage B groups are linked listing+host components; folds frozen in results/stage*/folds.csv",
+  "inference": "paired 95% CI by host-cluster bootstrap (2,000 resamples)",
+  "name": "Final comparison: RF + text vs Avg(RF, LightGBM) + text",
+  "reference_rows": [
+    "baseline hier_median_by_tier",
+    "rf",
+    "lgb",
+    "avg (no text)"
+  ],
+  "segments": "long_term = minimum_nights >= 30 (column long_term); report Combined, Long-term, Short-term",
+  "spec_md5": "3393ca6a524f0ae384f96ef27b075623",
+  "stages": {
+    "A": "train March (21,165) -> validate June new listings (2,369)",
+    "B": "train March+June (42,364) -> test September new listings (1,369); September scored once, no tuning"
+  },
+  "target": "ln(nightly price); metrics: rmse_log (primary), mae_usd, mape; share within 20% of price",
+  "text_correction": {
+    "cleaning": "E_text/text_features.prepare_text with the shared text_stoplist.txt; non-English descriptions left empty",
+    "learner": "Ridge(alpha=12, solver=lsqr, tol=1e-5) on [title TF-IDF cap 8000 | description TF-IDF cap 18000], ngram (1,2), min_df 6, max_df 0.95, sublinear_tf, strip_accents unicode",
+    "target": "out-of-fold log residual of the base model",
+    "weight": 1.0
+  }
+}

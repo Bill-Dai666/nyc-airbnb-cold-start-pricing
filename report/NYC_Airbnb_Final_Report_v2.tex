@@ -1,0 +1,367 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\graphicspath{{figures/}{./}}   % images are searched in figures/ and in the project root
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+
+\title{Pricing New Airbnb Listings in New York City\\[2pt]\large A cold-start comparison of tree ensembles with text corrections, evaluated by rental length}
+\author{Kaiyue Zhou, Qiaoxiang Hu, Xiang Dai, Xinyang Huo, Xinyi Zhou}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+On Airbnb, hosts set their own nightly price. A host who has just listed a property has no booking history, no reviews and no feedback from the market, so the first price is a guess. A price that is too high leaves the listing empty, and one that is too low gives away revenue. This is a cold-start problem: the price must be predicted from what is known on the day the listing goes live, namely its attributes, its location and the text the host wrote.
+
+In this project we ask three questions about new listings in New York City.
+\begin{enumerate}
+\item How accurately can the log price of a new listing be predicted from its attributes and its title and description?
+\item Do text and a combination of two tree models improve on a single random forest (RF)?
+\item Do the answers differ for long-term rentals (minimum stay of 30 nights or more) and short-term rentals, which follow different pricing logic?
+\end{enumerate}
+We use three snapshots of New York City listings taken in March, June and September 2026, downloaded from Inside Airbnb (\url{https://insideairbnb.com/get-the-data/}). Models are trained on earlier snapshots and scored only on listings that are new in the later snapshot, which imitates the cold-start situation. We build on a hierarchical-median baseline, Ridge and Lasso regression, RF and LightGBM, and a text correction that fits a Ridge model on TF-IDF features of the title and description to the residuals of a base model. Our two final candidates are RF with the text correction (RF + text) and an equal-weight average of RF and LightGBM, each with its own text correction (Avg + text). They are compared for long-term, short-term and all listings combined.
+
+\textbf{Main findings.}
+\begin{itemize}
+\item Both candidates clearly beat the baseline. On September, combined log RMSE falls from 0.5101 to 0.4289 (RF + text) and 0.4218 (Avg + text).
+\item Under a decision rule fixed before September, Avg + text is selected: it is better than RF + text by 0.0071 log RMSE (95\% CI 0.0009 to 0.0138). The margin is small, about \$1.1 in mean absolute error, and that dollar gap is not significant.
+\item The advantage is significant for long-term rentals in September and not for short-term rentals or in June, although all six point estimates favour Avg + text.
+\item Text helps modestly and unevenly across periods.
+\item Short-term prices are much harder to predict. In September the models under-predict new short-term listings by about 0.37 in log price on average, a level shift that accounts for most of the larger short-term error.
+\end{itemize}
+Section 2 explores the data, Section 3 describes cleaning and features, Section 4 presents the models and results, Section 5 gives recommendations, Section 6 lists limitations, and Section 7 ends with conclusions and future research directions.
+
+\section{Exploratory Data Analysis}
+We first look at where listings are and what they cost. Listings are concentrated in Manhattan and in the parts of Brooklyn and Queens close to it, and the highest prices are in the same areas (Figure~\ref{fig:zip}), so location is expected to matter a great deal.
+
+Price differs sharply by rental length. Short-term listings are priced above long-term ones: across all snapshots the median short-term price is \$302 per night against \$141 for long-term listings (Figure~\ref{fig:pricedist}). Price is right-skewed, so we model the natural log of price.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_2_1_price_distribution.png}
+\caption{Distribution of log price (left) and dollar price (right) by rental length, all snapshots.}
+\label{fig:pricedist}
+\end{figure}
+
+Median price also varies by borough and room type. Manhattan has a median of \$233 per night, against \$148 in Brooklyn, \$119 in Queens, \$105 in the Bronx and \$104 in Staten Island. Hotel rooms (median \$476) cost more than entire homes (\$210), private rooms (\$103) and shared rooms (\$66).
+
+The ZIP-code map (Figure~\ref{fig:zip}) shows the pattern in detail. Median price is highest in the ZIP areas of Manhattan and the parts of Brooklyn and Queens nearest to it, and falls toward the outer edges of the city, and most listings are in Manhattan and Brooklyn.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_2_2_zip_choropleth.png}
+\caption{Median nightly price (left) and number of listings (right) by ZIP area, all snapshots. ZIP areas with too few listings are grey.}
+\label{fig:zip}
+\end{figure}
+
+Distance to the centre explains much of this. Listings within 2 km of Times Square have a median price of \$299, against \$225 at 2 to 5 km, \$143 at 5 to 10 km, and about \$120 beyond 10 km (Figure~\ref{fig:rings}).
+
+
+
+We also looked at the text. We split March listings into four groups by price (quartiles) and, for each group, built a word cloud of two-word phrases from the description, weighting phrases by how over-represented they are in that group relative to the other three (Figure~\ref{fig:wordcloud}). Descriptions of the cheapest listings stress renting itself, with phrases such as ``easiest way'', ``rent'' and ``coliving''. Mid-priced listings talk about the surroundings and the finish (``walking distance'', ``subway lines'', ``newly renovated''). Descriptions of the most expensive listings sound like hotels and serviced buildings, with phrases such as ``fitness center'', ``wake service'' and ``24 hour''. This suggests that the description carries information about quality and type that structured fields miss, which motivates the text correction in Section 4.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_2_3_wordclouds_by_price.png}
+\caption{Phrases over-represented in the descriptions of each price quartile, March snapshot (blue: lower two quartiles, orange: upper two).}
+\label{fig:wordcloud}
+\end{figure}
+
+The market also changed over time. The share of long-term listings fell from 77.3\% in March to 74.1\% in September. The median short-term price rose from \$263 in March to \$301 in June and \$365 in September, while the median long-term price rose only from \$136 to \$142 and \$145 (Figure~\ref{fig:mix}). This drift turns out to matter for the September results.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_2_4_rental_length_mix.png}
+\caption{Long-term share (left) and median price by rental length (right) in each snapshot.}
+\label{fig:mix}
+\end{figure}
+
+Finally, about 43\% of the new June listings (1,025 of 2,369) and 41\% of the new September listings (567 of 1,369) come from hosts with no earlier listing in the training data. For these listings the model has no host history at all.
+
+
+
+\section{Data Cleaning and Preprocessing}
+\subsection{Features}
+The raw snapshots have many columns. We keep the attributes a host can know and set when creating a listing, and we group them in the order used for stepwise analysis (Table~\ref{tab:features}). Review ratings and booking history are not used because a new listing does not have them.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llr}
+\toprule
+Group & Features & Count \\
+\midrule
+Size & accommodates, bedrooms, beds, bathrooms, shared-bath flag, imputation flags & 7 \\
+Type & room type, property type & 2 \\
+Location & borough, neighbourhood, latitude, longitude, distance to centre (Times Square) & 5 \\
+Amenities & number of amenities and 100 amenity indicators (present in at least 5\% of listings) & 101 \\
+Rental length & minimum nights, maximum nights, minimum-nights tier, long-term flag & 4 \\
+Text (separate model) & cleaned title and description & -- \\
+\bottomrule
+\end{tabular}
+\caption{Structured feature groups (119 features in total) and the text input.}
+\label{tab:features}
+\end{table}
+
+
+\subsection{Data cleaning}
+The cleaning script keeps listings with a price, restricts price to the range \$20 to \$1,500 per night, removes duplicate listings, and drops the few rows with missing minimum nights. A large share of raw rows has no price, and many columns in the raw files are almost empty (Figure~\ref{fig:missing}), so we do not use them. Missing bedroom counts are imputed by room type with an indicator, missing beds are flagged, bathrooms are parsed into a count and a shared-bathroom flag, and the distance to the centre of the city is computed from coordinates. Listing titles and descriptions are cleaned for text modelling (HTML line breaks removed, non-English text left empty, shared stop-word list). Table~\ref{tab:clean} gives the number of rows kept.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Snapshot & Raw rows & After cleaning & Long-term share \\
+\midrule
+March 2026 & 35,979 & 21,165 & 77.3\% \\
+June 2026 & 30,259 & 21,199 & 76.9\% \\
+September 2026 & 29,918 & 19,081 & 74.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Cleaning summary. Long-term means minimum nights of 30 or more.}
+\label{tab:clean}
+\end{table}
+
+\section{Modeling and Result Analysis}
+\subsection{Evaluation design}
+Cold start is imitated by scoring only listings that are new relative to the training snapshots (Figure~\ref{fig:design}). In Stage A we train on March (21,165 listings) and validate on new June listings (2,369: 1,854 long-term, 515 short-term). In Stage B we train on March and June (42,364 listings) and test on new September listings (1,369: 1,026 long-term, 343 short-term). September was scored once, after the specification was frozen. The Stage B training set stacks the two snapshots, so a listing that is active in both months appears twice with its own price at each date: the 42,364 rows are 24,258 distinct listings, of which 18,106 appear in both March and June. We keep both rows because they are separate observations of how a host priced the listing at different times. The copies of a listing are always placed in the same cross-validation fold, and no September test listing appears in the training data.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_1_design.png}
+\caption{Evaluation design.}
+\label{fig:design}
+\end{figure}
+
+The target is $y=\ln(\text{price})$ and the primary metric is log RMSE, with MAE in dollars, MAPE and the share of predictions within 20\% of the true price as secondary metrics.
+\begin{equation}
+\mathrm{RMSE}=\sqrt{\frac{1}{n}\sum_{i=1}^{n}\left(y_i-\hat y_i\right)^2}
+\end{equation}
+Uncertainty is measured by a host-cluster bootstrap (2,000 resamples of hosts), because listings from the same host are correlated. Models are compared by paired differences on the same resamples, and a difference is called significant only if its 95\% interval excludes zero. All models use the same deterministic, group-balanced cross-validation folds, so hosts and linked listings never split across folds.
+
+\textbf{Decision rule (fixed before September).} The primary comparison is September combined log RMSE of Avg + text against RF + text. If the paired interval includes zero we report no significant difference and do not pick a winner from the point estimate. Nothing is tuned after September is scored.
+
+\subsection{Baseline and linear models}
+The baseline predicts the median log price of comparable training listings. It tries five levels in order, from neighbourhood, room type, bedrooms and rental tier, down to borough and room type, then room type, then all listings, and falls back to the next level when fewer than 10 training listings match. On June it reaches combined log RMSE 0.5487.
+
+Tuned linear models on the structured features give June log RMSE of 0.4610 (Ridge, $\alpha=10$) and 0.4607 (Lasso, $\alpha\approx3.2\times10^{-5}$). They are close to each other and clearly worse than the tree models, so they are not carried into the final ensemble. In a June check, adding Ridge to the RF and LightGBM average made combined log RMSE worse by 0.0067 (95\% CI [0.0017, 0.0115] on the paired host-cluster bootstrap), so Ridge is left out of the ensemble.
+
+\subsection{Tree ensembles and feature importance}
+The random forest has 100 trees, maximum features 0.3 and minimum leaf size 2, tuned by randomized search on March cross-validation only. On June it reaches 0.4148 (initial forest 0.4215). LightGBM has 500 trees, learning rate 0.05, maximum depth 10 and 31 leaves, tuned on March cross-validation, and reaches 0.4167 on June. September was not used for tuning.
+
+Adding feature groups one at a time shows where the signal comes from (Figure~\ref{fig:forward}). Size alone cuts log RMSE from about 0.85 (intercept only) to between 0.59 and 0.64, and every later group lowers it further for all three models. Type and location give large steps, amenities a smaller one (for the tree models 0.475 to 0.457 for RF and 0.468 to 0.458 for LightGBM), and rental length, added last, gives another large drop of about 0.04 for each model. The size of each step depends on the order in which groups are added. All three models use the same order. The random forest in this figure was refitted for the plot, and its full-feature value (0.4160) differs slightly from the tuned model in Table~\ref{tab:june} (0.4148) because the column order changes the random draws of the forest.
+
+The most important random forest features are whether the bathroom is shared, the number of guests accommodated, the distance to the centre, the minimum nights and the longitude (Figure~\ref{fig:importance}). Grouped by theme, size accounts for about 31\% of the importance, location 21\%, amenities 19\%, rental length 17\% and type 12\%. Note that amenities spread their importance over 101 columns, so each individual amenity matters little.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_2_feature_importance.png}
+\caption{Random forest: top 15 features (left) and importance summed by feature group (right).}
+\label{fig:importance}
+\end{figure}
+
+\subsection{Text correction and averaging}
+Text is added as a correction to a base model, not as extra features. For each base model we compute out-of-fold residuals in log price on the training data. A Ridge model on TF-IDF features of the title and description (word unigrams and bigrams, minimum document frequency 6, sublinear term frequency) is fitted to those residuals. The final prediction adds the predicted residual to the base prediction, with the correction weight fixed at 1.0. Out-of-fold residuals keep the correction from learning the base model's overfit.
+\begin{equation}
+\hat y_{\text{text}}=\hat y_{\text{base}}+\hat r(\text{title},\text{description})
+\end{equation}
+The average is an equal-weight mean in log space of the RF and LightGBM predictions, each already corrected with its own text model:
+\begin{equation}
+\hat y_{\text{Avg+text}}=\frac{\hat y_{\text{RF+text}}+\hat y_{\text{LightGBM+text}}}{2}
+\end{equation}
+Figure~\ref{fig:terms} shows which words are linked to price in the March data, holding the structured attributes fixed. Shared-bathroom and ``small'' titles, ``month'' and ``subway'' in descriptions point to lower prices, while ``townhouse'', ``brownstone'', ``suite'', ``loft'' and ``views'' point to higher prices. These are associations, not causes.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_3_text_terms.png}
+\caption{Words associated with lower and higher log price (March), after controlling for structured attributes. Only terms in at least 50 listings are shown.}
+\label{fig:terms}
+\end{figure}
+
+\subsection{Final comparison}
+Figure~\ref{fig:models} and Tables~\ref{tab:sept} and~\ref{tab:june} (Appendix) show all models. Every tree model improves on the baseline, adding text improves each tree model on both dates in point estimates (not every gain is significant, see Table~\ref{tab:text}), and the average of RF and LightGBM does better than either alone.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_4_model_comparison.png}
+\caption{Combined log RMSE of all models in June (left) and September (right).}
+\label{fig:models}
+\end{figure}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & \shortstack{Combined\\RMSE} & \shortstack{MAE\\(\$)} & MAPE & \shortstack{Within\\20\%} & \shortstack{Long-term\\RMSE} & \shortstack{Short-term\\RMSE} \\
+\midrule
+Baseline (hier. median by tier) & 0.5101 & 112.8 & 31.9\% & 39.9\% & 0.4490 & 0.6598 \\
+RF & 0.4402 & 98.6 & 27.8\% & 46.7\% & 0.3714 & 0.6005 \\
+LightGBM & 0.4341 & 98.0 & 27.9\% & 45.0\% & 0.3656 & 0.5937 \\
+Avg(RF,LGB) & 0.4313 & 97.2 & 27.3\% & 46.8\% & 0.3620 & 0.5919 \\
+\midrule
+RF + text & 0.4289 & 95.2 & 28.1\% & 46.1\% & 0.3653 & 0.5789 \\
+LightGBM + text & 0.4269 & 96.1 & 28.2\% & 46.1\% & 0.3602 & 0.5827 \\
+Avg + text & 0.4218 & 94.1 & 27.5\% & 47.4\% & 0.3559 & 0.5755 \\
+\bottomrule
+\end{tabular}
+\caption{September new listings ($n=1{,}369$; long-term 1,026; short-term 343). Log RMSE unless stated; lower is better for RMSE, MAE and MAPE.}
+\label{tab:sept}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_5_candidates_by_category.png}
+\caption{Log RMSE of the two candidates by category, with 95\% host-cluster intervals.}
+\label{fig:cands}
+\end{figure}
+
+Figure~\ref{fig:cands} compares the candidates by category. In every category the two intervals overlap heavily, which is why we compare the candidates through paired differences (Table~\ref{tab:pair} and Figure~\ref{fig:paired}). On September combined, Avg + text is better than RF + text by 0.0071 log RMSE with an interval of [0.0009, 0.0138] that only just excludes zero. The effect is about 1.7\% of the RMSE. The MAE gap of \$1.09 [$-$0.24, 2.40] is not significant, and MAPE and the 20\% hit rate do not clearly improve. For long-term listings the gain is significant in September (0.0094 [0.0038, 0.0155]) and not in June. For short-term listings the intervals include zero in both stages because there are few listings.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llrccc}
+\toprule
+Stage & Category & $n$ & Log RMSE gain [95\% CI] & MAE gain, \$ [95\% CI] & Significant (RMSE) \\
+\midrule
+September & Combined & 1369 & +0.0071 [+0.0009, +0.0138] & +1.09 [-0.24, +2.40] & Yes \\
+September & Long-term & 1026 & +0.0094 [+0.0038, +0.0155] & +2.12 [+1.06, +3.27] & Yes \\
+September & Short-term & 343 & +0.0034 [-0.0128, +0.0189] & -1.98 [-6.12, +1.81] & No \\
+June & Combined & 2369 & +0.0030 [-0.0020, +0.0078] & +1.15 [-0.92, +2.86] & No \\
+June & Long-term & 1854 & +0.0010 [-0.0028, +0.0049] & +0.33 [-0.56, +1.26] & No \\
+June & Short-term & 515 & +0.0098 [-0.0083, +0.0241] & +4.10 [-4.74, +10.34] & No \\
+\bottomrule
+\end{tabular}
+\caption{Paired differences, Avg + text versus RF + text. Positive means Avg + text is better. The pre-specified primary comparison is September, Combined.}
+\label{tab:pair}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_4_6_paired_difference.png}
+\caption{Paired log RMSE gain of Avg + text over RF + text. Right of zero means Avg + text is better.}
+\label{fig:paired}
+\end{figure}
+
+\subsection{Error analysis}
+Figure~\ref{fig:scatter} plots predicted against actual price for the September listings with Avg + text. Long-term listings sit tightly around the diagonal. Short-term listings sit visibly below it, particularly for expensive listings, so the model under-predicts them.
+
+Residuals confirm this. For long-term listings the mean residual (actual minus predicted log price) is only +0.024, while for short-term listings it is +0.366, which means new short-term listings were priced about 44\% above the prediction. Errors are also larger for the most expensive 20\% of listings, where the model under-predicts on average.
+
+The level shift is the main reason September short-term error is high (Figure~\ref{fig:bias}). In June the mean residual of short-term listings is +0.093, in September +0.366. If the September short-term mean residual were removed, the short-term log RMSE would fall from 0.5755 to 0.444, close to the June value of 0.405 after the same adjustment. This agrees with the market drift in Figure~\ref{fig:mix}: the median short-term price rose by about 39\% from March to September, while the model was trained on March and June. We have not tested the cause of the drift, and seasonality in September is one possible reason. The practical lesson is that a short-term model needs recent price information.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_4_7_bias_by_stage.png}
+\caption{Mean residual of Avg + text by rental length in June and September, with 95\% host-cluster intervals.}
+\label{fig:bias}
+\end{figure}
+
+The under-prediction of short-term listings is concentrated in Manhattan (Figure~\ref{fig:errmaps}). The mean residual of new short-term listings is +0.42 in Manhattan (230 listings), +0.25 in Brooklyn (51) and +0.29 in Queens (51), while for long-term listings it is close to zero in every large borough (Manhattan +0.01, Brooklyn +0.05, Queens +0.05). Most of the 343 short-term test listings are in Manhattan, so the Manhattan shift drives the short-term result.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_4_8_error_maps.png}
+\caption{September: mean residual (left) and log RMSE (right) by ZIP area for Avg + text. Only ZIP areas with at least 8 scored listings are coloured.}
+\label{fig:errmaps}
+\end{figure}
+
+Avg + text is more accurate than the baseline in every borough and room type with at least 20 listings, and the largest improvement is for hotel rooms.
+
+\subsection{Effect of the text correction}
+Table~\ref{tab:text} (Appendix) shows the gain from text. In June the correction helps significantly overall and for unseen hosts. In September the point estimates stay positive overall, but only the RF gain is significant, and for unseen hosts the gain is close to zero. We therefore describe the text effect as small and not stable across periods. Text lowers RMSE and MAE, but the share of predictions within 20\% of the true price does not clearly change, and in September MAPE becomes slightly worse for RF (27.8\% to 28.1\%), LightGBM (27.9\% to 28.2\%) and the average (27.3\% to 27.5\%). This is consistent with the gain coming from large errors rather than typical ones.
+
+\subsection{Sensitivity to the RF tuning}
+The tuned RF is slightly better than the initial RF (June +0.0067, significant; September +0.0075, not significant). Replacing the tuned RF with the initial RF in the average changes combined RMSE by only 0.0020 (June) and 0.0026 (September), neither significant. The conclusions do not depend on RF tuning.
+
+\section{Business Recommendations}
+\begin{itemize}
+\item \textbf{For new hosts.} On September listings, Avg + text has a mean absolute error of about \$94 per night, against about \$113 for the hierarchical-median baseline, so it can supply a better starting price for a new listing. Hosts should treat it as a starting point and adjust after the first bookings.
+\item \textbf{For hosts, on listing text.} Words linked to higher prices describe building type and quality (``brownstone'', ``suite'', ``views''), whereas words linked to lower prices describe room-share and student rentals. These are associations, so writing a better description will not by itself justify a higher price, but hosts can check that the description reflects features they actually offer.
+\item \textbf{For Airbnb or a pricing tool.} Price new long-term and short-term listings with separate checks. Long-term prices rose only about 7\% and were predicted well. Short-term prices drifted upward by about 39\% over six months and the model fell behind, so a short-term pricing tool should be retrained often or anchored on recent prices.
+\item \textbf{For model choice.} Avg + text is slightly more accurate on log RMSE, but the margin is small and not significant in June, for short-term listings, or in dollar MAE. If maintaining two models is too costly, RF + text is a defensible choice, since the dollar gap between them is about \$1.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}
+\item The target is the listed price. Inside Airbnb reports the price a host asks for, not the price a guest paid and not an optimal price, so the model learns how comparable hosts price rather than which price maximizes bookings or revenue. This is a gap from the pricing motivation in the Introduction, and the predictions are best read as a market reference.
+\item One September sample. The primary effect is small and its interval comes close to zero, so another sample could change the verdict.
+\item Many comparisons (three categories, two stages, several metrics). Only September combined was pre-specified as primary; the others are descriptive.
+\item Short-term has 343 test listings, so those intervals are wide.
+\item The September level shift for short-term listings is unexplained, and the models have no information about the time of year.
+\end{itemize}
+
+\section{Conclusion}
+For cold-start pricing, a tree-ensemble average with a text correction is the best model we tested. It beats the hierarchical-median baseline by about 0.09 in log RMSE on September and edges out RF + text by 0.007, a significant but small difference driven by long-term rentals. Text adds a modest, not fully stable gain. Short-term rentals remain the main open problem, mainly because their price level moved between the training period and September.
+
+\textbf{Future research directions.}
+\begin{itemize}
+\item \textbf{Time-aware short-term pricing.} Add the snapshot month, calendar information and recent neighbourhood price levels, train on the most recent snapshot, and use more periods to test whether the September shift is seasonal.
+\item \textbf{More robust text effects.} Check the text correction with nested cross-validation across more periods, and try richer text representations such as embeddings, as well as listing photos.
+\item \textbf{Prediction intervals.} Use quantile models or conformal methods to give a price range, which matters most for short-term listings where errors are large.
+\item \textbf{Richer context.} Add external data such as transit access, nearby competing listings and local events, and test whether the average of tree models keeps its edge with other base models.
+\end{itemize}
+
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\setcounter{section}{0}
+\section{Additional figures and tables}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_A_1_distance_rings.png}
+\caption{Listings coloured by log price with rings every 5 km from Times Square (left) and median price by distance band (right), all snapshots.}
+\label{fig:rings}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_A_2_missing_values.png}
+\caption{Raw March snapshot: the 25 columns with the most missing values. Orange bars exceed one third.}
+\label{fig:missing}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_A_3_forward_addition.png}
+\caption{June log RMSE as feature groups are added one at a time. All three models add the groups in the same order.}
+\label{fig:forward}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_A_4_pred_vs_actual.png}
+\caption{September: predicted price (Avg + text) against actual price, by rental length. The line is perfect prediction.}
+\label{fig:scatter}
+\end{figure}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & \shortstack{Combined\\RMSE} & \shortstack{MAE\\(\$)} & MAPE & \shortstack{Within\\20\%} & \shortstack{Long-term\\RMSE} & \shortstack{Short-term\\RMSE} \\
+\midrule
+Baseline (hier. median by tier) & 0.5487 & 111.7 & 34.2\% & 39.7\% & 0.5399 & 0.5794 \\
+RF & 0.4148 & 88.9 & 27.4\% & 47.4\% & 0.4066 & 0.4431 \\
+LightGBM & 0.4167 & 87.0 & 27.9\% & 47.7\% & 0.4139 & 0.4265 \\
+Avg(RF,LGB) & 0.4100 & 87.2 & 27.2\% & 48.3\% & 0.4047 & 0.4285 \\
+\midrule
+RF + text & 0.4019 & 84.8 & 27.2\% & 47.5\% & 0.3950 & 0.4257 \\
+LightGBM + text & 0.4079 & 84.7 & 27.7\% & 47.2\% & 0.4048 & 0.4192 \\
+Avg + text & 0.3989 & 83.7 & 26.9\% & 48.3\% & 0.3940 & 0.4159 \\
+\bottomrule
+\end{tabular}
+\caption{June new listings ($n=2{,}369$; long-term 1,854; short-term 515).}
+\label{tab:june}
+\end{table}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llc}
+\toprule
+Comparison & Group & Log RMSE gain [95\% CI] \\
+\midrule
+June, text on RF & Combined & +0.0130 [+0.0053, +0.0208] \\
+June, text on Avg & Combined & +0.0111 [+0.0043, +0.0176] \\
+June, text on RF & Unseen host & +0.0186 [+0.0083, +0.0297] \\
+June, text on Avg & Unseen host & +0.0148 [+0.0061, +0.0247] \\
+September, text on RF & Combined & +0.0112 [+0.0013, +0.0214] \\
+September, text on Avg & Combined & +0.0095 [-0.0009, +0.0200] \\
+September, text on RF & Unseen host & +0.0016 [-0.0092, +0.0135] \\
+September, text on Avg & Unseen host & -0.0006 [-0.0129, +0.0120] \\
+\bottomrule
+\end{tabular}
+\caption{Gain from the text correction (model with text versus the same model without). Unseen host: listings whose host has no earlier listing (June 1,025; September 567).}
+\label{tab:text}
+\end{table}
+
+\end{document}
